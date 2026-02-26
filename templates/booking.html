@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Book Seat - Workspace</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Inter Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- SweetAlert2 for beautiful alerts -->
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        .bg-grid {
+            background-size: 40px 40px;
+            background-image: linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+                              linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+        }
+
+        ::-webkit-scrollbar { width: 8px; }
+        ::-webkit-scrollbar-track { background: #0a0a0a; }
+        ::-webkit-scrollbar-thumb { background: #333; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #555; }
+        
+        .seat-enter { animation: popIn 0.2s ease-out forwards; }
+        @keyframes popIn {
+            0% { transform: scale(0.9); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        /* Seat styles */
+        .floater-seat {
+            background-color: #9ca3af !important;
+            border-color: #6b7280 !important;
+            color: #1f2937 !important;
+        }
+        .floater-seat:hover:not(.booked-by-other):not(.user-booked) {
+            background-color: #6b7280 !important;
+        }
+        
+        .designated-seat {
+            background-color: white;
+            border-color: #d1d5db;
+            color: #1f2937;
+        }
+        .designated-seat:hover:not(.booked-by-other):not(.user-booked) {
+            background-color: #f3f4f6;
+        }
+        
+        .booked-by-other {
+            background-color: #ef4444 !important;
+            border-color: #dc2626 !important;
+            color: white !important;
+            cursor: not-allowed;
+            opacity: 0.8;
+        }
+        .booked-by-other:hover {
+            background-color: #dc2626 !important;
+        }
+        
+        .user-booked {
+            background-color: #000 !important;
+            border-color: #000 !important;
+            color: white !important;
+            cursor: pointer;
+        }
+        .user-booked:hover {
+            background-color: #333 !important;
+        }
+        
+        .selected-seat {
+            ring: 2px solid #000;
+            transform: scale(1.05);
+            z-index: 10;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Toast notification */
+        .toast {
+            position: fixed;
+            top: 20px;
+            right: 20px;
+            z-index: 9999;
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from { transform: translateX(100%); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+    </style>
+</head>
+<body class="bg-[#0a0a0a] min-h-screen text-gray-100 antialiased selection:bg-white selection:text-black relative pb-20">
+
+    <!-- Toast container for notifications -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 space-y-2"></div>
+
+    <div class="fixed top-0 left-1/2 -translate-x-1/2 w-[800px] h-[400px] bg-white/[0.03] rounded-full blur-[120px] pointer-events-none"></div>
+    <div class="bg-grid absolute inset-0 z-0 pointer-events-none"></div>
+
+    <!-- Floating Top Navigation -->
+    <div class="relative z-20 pt-6 px-4 flex justify-center">
+        <nav class="bg-[#111111] border border-gray-800 rounded-full px-2 py-1.5 flex items-center shadow-2xl shadow-black/50">
+            <div class="w-8 h-8 rounded-full bg-white text-black flex items-center justify-center font-bold text-sm ml-1 mr-4">
+                <span>{{ user.name[0] }}</span>
+            </div>
+            
+            <div class="flex items-center gap-1 pr-4">
+                <a href="/dashboard" class="px-4 py-2 rounded-full bg-[#222] text-white text-sm font-medium flex items-center gap-2 transition-colors">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
+                    Dashboard
+                </a>
+                <a href="/booking" class="px-4 py-2 rounded-full text-gray-400 hover:text-white hover:bg-[#222]/50 text-sm font-medium flex items-center gap-2 transition-colors">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7h-3V4c0-1.1-.9-2-2-2h-6c-1.1 0-2 .9-2 2v3H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-5 0h-6V4h6v3z"/></svg>
+                    Book Seat
+                </a>
+            </div>
+
+            <div class="pl-4 pr-2 border-l border-gray-800 flex items-center gap-3">
+                <span class="text-sm text-gray-300 hidden md:block">{{ user.email }}</span>
+                <a href="/" class="w-8 h-8 rounded-full border border-gray-700 flex items-center justify-center text-gray-400 hover:text-white hover:bg-gray-800 transition-colors">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path>
+                        <polyline points="16 17 21 12 16 7"></polyline>
+                        <line x1="21" y1="12" x2="9" y2="12"></line>
+                    </svg>
+                </a>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Main Content Container -->
+    <main class="relative z-10 max-w-5xl mx-auto px-4 md:px-6">
+        
+        <div class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-bold text-white tracking-tight">Reserve Workspace</h1>
+                <p class="text-gray-400 text-sm mt-1">Book your designated days or request floater seats.</p>
+            </div>
+            
+            <div class="flex items-center gap-3 text-xs font-medium text-gray-400 bg-[#111] border border-gray-800 px-4 py-2 rounded-lg">
+                <div class="flex items-center gap-1.5"><div class="w-2.5 h-2.5 rounded-sm bg-black border border-gray-600"></div> Your Seat</div>
+                <div class="flex items-center gap-1.5 ml-2"><div class="w-2.5 h-2.5 rounded-sm bg-red-500"></div> Booked</div>
+                <div class="flex items-center gap-1.5 ml-2"><div class="w-2.5 h-2.5 rounded-sm border border-gray-400 border-dashed bg-white"></div> Free (Designated)</div>
+                <div class="flex items-center gap-1.5 ml-2"><div class="w-2.5 h-2.5 rounded-sm bg-gray-400"></div> Free (Floater)</div>
+            </div>
+        </div>
+
+        <div class="bg-white rounded-[24px] shadow-2xl shadow-black/40 overflow-hidden flex flex-col md:flex-row border border-gray-200">
+            
+            <!-- Left Side: Floor Plan & Days -->
+            <div class="w-full md:w-[65%] p-6 md:p-8 border-b md:border-b-0 md:border-r border-gray-100 bg-[#fafafa]">
+                
+                <!-- Day Selector -->
+                <div class="flex gap-2 mb-8 overflow-x-auto pb-2 scrollbar-hide" id="day-selector">
+                    {% for day in upcoming_days %}
+                        <button onclick="selectDay('{{ day.strftime('%Y-%m-%d') }}', '{{ day.strftime('%A, %b %d') }}')" 
+                                class="day-btn px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all
+                                {% if loop.index == 1 %}bg-black text-white{% else %}bg-white border border-gray-200 text-gray-700 hover:border-gray-400{% endif %}"
+                                data-date="{{ day.strftime('%Y-%m-%d') }}">
+                            {{ day.strftime('%A, %b %d') }}
+                        </button>
+                    {% endfor %}
+                </div>
+
+                <!-- Floor Plan Info -->
+                <div class="flex justify-between items-center mb-6">
+                    <div>
+                        <h3 class="text-lg font-bold text-gray-900">Floor 4, Engineering Zone</h3>
+                        <p class="text-sm text-gray-500" id="current-date-display">{{ upcoming_days[0].strftime('%A, %b %d') }}</p>
+                    </div>
+                    <div class="text-right">
+                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                            Squad {{ user.squad_number }} Area
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Seat Grid -->
+                <div class="mb-4">
+                    <div class="grid grid-cols-5 gap-3" id="seat-grid">
+                        {% for i in range(1, 51) %}
+                            {% if i <= 10 %}
+                                <!-- Floater seats (grey) -->
+                                <button onclick="selectSeat('S{{ i }}', 'floater')" 
+                                        class="seat-btn floater-seat border p-3 rounded-lg transition-all text-sm font-medium seat-enter"
+                                        data-seat="S{{ i }}"
+                                        data-type="floater"
+                                        data-status="free"
+                                        id="seat-S{{ i }}">
+                                    S{{ i }}
+                                </button>
+                            {% else %}
+                                <!-- Designated seats (white) -->
+                                <button onclick="selectSeat('S{{ i }}', 'designated')" 
+                                        class="seat-btn designated-seat border border-gray-300 bg-white text-gray-800 p-3 rounded-lg hover:bg-gray-100 hover:shadow-sm transition-all text-sm font-medium seat-enter"
+                                        data-seat="S{{ i }}"
+                                        data-type="designated"
+                                        data-status="free"
+                                        id="seat-S{{ i }}">
+                                    S{{ i }}
+                                </button>
+                            {% endif %}
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Floater Seat Info -->
+                <div class="mt-4 p-4 bg-orange-50 rounded-lg border border-orange-100" id="floater-info">
+                    <p class="text-sm text-orange-700 font-medium flex items-center justify-between">
+                        <span>Floater Seats Available:</span>
+                        <span class="text-lg font-bold" id="floater-count">{{ floater_data[upcoming_days[0].strftime('%Y-%m-%d')]|default(10) }}</span>
+                    </p>
+                    <p class="text-xs text-orange-600 mt-1">Floater seats are shown in grey. Available for tomorrow after 3PM only.</p>
+                </div>
+            </div>
+
+            <!-- Right Side: Action Panel -->
+            <div class="w-full md:w-[35%] bg-white p-6 md:p-8 flex flex-col justify-between">
+                
+                <div>
+                    <h3 class="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-6">Booking Details</h3>
+                    
+                    <div id="booking-status-panel">
+                        <!-- Default Empty State -->
+                        <div class="flex flex-col items-center justify-center text-center py-10 opacity-50" id="empty-state">
+                            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="text-gray-400 mb-3"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="3" y1="9" x2="21" y2="9"></line><line x1="9" y1="21" x2="9" y2="9"></line></svg>
+                            <p class="text-sm text-gray-600 font-medium">Select an available seat<br>on the floor map to book.</p>
+                        </div>
+
+                        <!-- Active Selection State -->
+                        <div id="active-state" class="hidden">
+                            <div class="mb-5">
+                                <p class="text-xs text-gray-500 mb-1">Selected Day</p>
+                                <p class="text-lg font-bold text-gray-900" id="panel-day">Monday</p>
+                                <span class="text-xs font-medium px-2 py-0.5 rounded-md mt-1 inline-block" id="panel-day-type">Designated Day</span>
+                            </div>
+
+                            <div class="mb-6 p-4 rounded-xl border border-gray-200 bg-gray-50 flex items-center justify-between">
+                                <div>
+                                    <p class="text-xs text-gray-500 mb-0.5">Seat Number</p>
+                                    <p class="text-xl font-bold text-black" id="panel-seat">--</p>
+                                </div>
+                                <div class="w-10 h-10 bg-white border border-gray-200 rounded-lg flex items-center justify-center text-black shadow-sm">
+                                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 6L9 17l-5-5"/></svg>
+                                </div>
+                            </div>
+
+                            <!-- Dynamic Warning Message -->
+                            <div id="floater-warning" class="hidden mb-6 bg-orange-50 border border-orange-100 text-orange-800 text-xs p-3 rounded-lg flex gap-2 items-start">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="mt-0.5 shrink-0"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
+                                <p>This is a non-designated day. You are booking a <b>Floater Seat</b> subject to availability.</p>
+                            </div>
+
+                            <!-- Status Message -->
+                            <div id="seat-status-message" class="hidden mb-6 text-xs p-3 rounded-lg">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="pt-6 border-t border-gray-100" id="action-buttons-container">
+                    <button disabled class="w-full bg-gray-100 text-gray-400 text-sm font-medium py-3 rounded-xl cursor-not-allowed transition-colors" id="btn-default">
+                        Select a seat to continue
+                    </button>
+                    
+                    <button onclick="bookSeat()" class="hidden w-full bg-black text-white text-sm font-medium py-3 rounded-xl hover:bg-gray-800 transition-all active:scale-[0.98] shadow-md shadow-black/10" id="btn-book">
+                        Book Seat
+                    </button>
+
+                    <button onclick="releaseSeat()" class="hidden w-full bg-white text-red-600 border border-red-200 text-sm font-medium py-3 rounded-xl hover:bg-red-50 transition-all active:scale-[0.98]" id="btn-release">
+                        Release Seat
+                    </button>
+                </div>
+
+            </div>
+        </div>
+    </main>
+
+    <script>
+    // State management
+    let selectedDate = '{{ upcoming_days[0].strftime("%Y-%m-%d") }}';
+    let selectedSeat = null;
+    let selectedSeatType = null;
+    let currentBookings = {};
+    const currentUserId = {{ user.id }};
+    
+    // Floater data from backend
+    const floaterData = {{ floater_data|tojson }};
+    
+    // Initialize
+    document.addEventListener('DOMContentLoaded', function() {
+        loadBookingsForDate(selectedDate);
+    });
+
+    // Toast notification function
+    function showToast(message, type = 'error') {
+        const container = document.getElementById('toast-container');
+        const toast = document.createElement('div');
+        
+        const bgColor = type === 'error' ? 'bg-red-500' : 'bg-green-500';
+        const icon = type === 'error' ? 
+            '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>' :
+            '<svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>';
+        
+        toast.className = `toast ${bgColor} text-white px-4 py-3 rounded-lg shadow-lg flex items-center gap-2 max-w-md`;
+        toast.innerHTML = `
+            ${icon}
+            <span class="text-sm font-medium">${message}</span>
+            <button onclick="this.parentElement.remove()" class="ml-auto text-white/80 hover:text-white">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+        `;
+        
+        container.appendChild(toast);
+        
+        // Auto remove after 5 seconds
+        setTimeout(() => {
+            if (toast.parentElement) {
+                toast.remove();
+            }
+        }, 5000);
+    }
+
+    // Load bookings for a specific date
+    async function loadBookingsForDate(date) {
+        try {
+            const response = await fetch(`/api/bookings/${date}`);
+            const data = await response.json();
+            currentBookings = data;
+            updateSeatStatuses();
+            updateFloaterCount(date);
+        } catch (error) {
+            console.error('Error loading bookings:', error);
+        }
+    }
+
+    // Update floater count
+    function updateFloaterCount(date) {
+        // You might want to create an API endpoint for this
+        document.getElementById('floater-count').textContent = floaterData[date] || 10;
+    }
+
+    // Update seat statuses based on current bookings
+    function updateSeatStatuses() {
+        document.querySelectorAll('.seat-btn').forEach(btn => {
+            const seatNumber = btn.dataset.seat;
+            const seatType = btn.dataset.type;
+            
+            // Remove all status classes
+            btn.classList.remove('booked-by-other', 'user-booked', 'selected-seat', 'ring-2', 'ring-black', 'scale-105');
+            
+            // Reset to base class based on seat type
+            if (seatType === 'floater') {
+                btn.className = 'seat-btn floater-seat border p-3 rounded-lg transition-all text-sm font-medium seat-enter';
+            } else {
+                btn.className = 'seat-btn designated-seat border border-gray-300 bg-white text-gray-800 p-3 rounded-lg hover:bg-gray-100 hover:shadow-sm transition-all text-sm font-medium seat-enter';
+            }
+            
+            // Add back data attributes
+            btn.dataset.seat = seatNumber;
+            btn.dataset.type = seatType;
+            
+            // Check if seat is booked
+            if (currentBookings[seatNumber]) {
+                const booking = currentBookings[seatNumber];
+                if (booking.user_id == currentUserId) {
+                    btn.classList.add('user-booked');
+                    btn.dataset.status = 'user-booked';
+                } else {
+                    btn.classList.add('booked-by-other');
+                    btn.dataset.status = 'booked';
+                }
+            } else {
+                btn.dataset.status = 'free';
+            }
+            
+            // Reattach click event
+            btn.onclick = function() { selectSeat(seatNumber, seatType); };
+        });
+    }
+
+    // Day selection
+    async function selectDay(date, displayDate) {
+        selectedDate = date;
+        selectedSeat = null;
+        
+        // Update UI
+        document.querySelectorAll('.day-btn').forEach(btn => {
+            if (btn.dataset.date === date) {
+                btn.classList.remove('bg-white', 'border', 'border-gray-200', 'text-gray-700');
+                btn.classList.add('bg-black', 'text-white');
+            } else {
+                btn.classList.remove('bg-black', 'text-white');
+                btn.classList.add('bg-white', 'border', 'border-gray-200', 'text-gray-700');
+            }
+        });
+        
+        document.getElementById('current-date-display').textContent = displayDate;
+        
+        // Load bookings for this date
+        await loadBookingsForDate(date);
+        
+        // Reset selection UI
+        document.getElementById('empty-state').classList.remove('hidden');
+        document.getElementById('active-state').classList.add('hidden');
+        document.getElementById('btn-default').classList.remove('hidden');
+        document.getElementById('btn-book').classList.add('hidden');
+        document.getElementById('btn-release').classList.add('hidden');
+    }
+
+    // Seat selection
+    function selectSeat(seatNumber, seatType) {
+        const seatBtn = event.currentTarget;
+        
+        // Check if seat is booked by someone else
+        if (currentBookings[seatNumber] && currentBookings[seatNumber].user_id != currentUserId) {
+            showToast('This seat is already booked by someone else', 'error');
+            return;
+        }
+        
+        // Remove previous selection from all seats
+        document.querySelectorAll('.seat-btn').forEach(btn => {
+            btn.classList.remove('selected-seat', 'ring-2', 'ring-black', 'scale-105');
+        });
+        
+        // Add selection to current seat
+        seatBtn.classList.add('selected-seat', 'ring-2', 'ring-black', 'scale-105');
+        
+        selectedSeat = seatNumber;
+        selectedSeatType = seatType;
+        
+        // Update panel
+        document.getElementById('empty-state').classList.add('hidden');
+        document.getElementById('active-state').classList.remove('hidden');
+        
+        const selectedDayBtn = document.querySelector('.day-btn.bg-black');
+        document.getElementById('panel-day').textContent = selectedDayBtn ? selectedDayBtn.textContent : 'Selected Day';
+        document.getElementById('panel-seat').textContent = seatNumber;
+        
+        // Check if this is user's booked seat
+        const isUserBooked = currentBookings[seatNumber] && currentBookings[seatNumber].user_id == currentUserId;
+        
+        if (isUserBooked) {
+            document.getElementById('btn-book').classList.add('hidden');
+            document.getElementById('btn-release').classList.remove('hidden');
+            document.getElementById('btn-default').classList.add('hidden');
+            
+            document.getElementById('panel-day-type').textContent = 'Your Booked Seat';
+            document.getElementById('panel-day-type').className = 'text-xs font-medium px-2 py-0.5 rounded-md mt-1 inline-block bg-black text-white';
+            document.getElementById('floater-warning').classList.add('hidden');
+        } else {
+            // Show/hide floater warning based on seat type
+            if (seatType === 'floater') {
+                document.getElementById('floater-warning').classList.remove('hidden');
+                document.getElementById('panel-day-type').textContent = 'Floater Seat';
+                document.getElementById('panel-day-type').className = 'text-xs font-medium px-2 py-0.5 rounded-md mt-1 inline-block bg-orange-100 text-orange-800';
+            } else {
+                document.getElementById('floater-warning').classList.add('hidden');
+                document.getElementById('panel-day-type').textContent = 'Designated Seat';
+                document.getElementById('panel-day-type').className = 'text-xs font-medium px-2 py-0.5 rounded-md mt-1 inline-block bg-blue-100 text-blue-800';
+            }
+            
+            document.getElementById('btn-book').classList.remove('hidden');
+            document.getElementById('btn-release').classList.add('hidden');
+            document.getElementById('btn-default').classList.add('hidden');
+        }
+    }
+
+    // Book seat
+    async function bookSeat() {
+        if (!selectedSeat || !selectedDate) return;
+        
+        const formData = new FormData();
+        formData.append('booking_date', selectedDate);
+        formData.append('seat_number', selectedSeat);
+        
+        try {
+            const response = await fetch('/book', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else if (data.success) {
+                showToast(data.message, 'success');
+                // Reload bookings for this date
+                await loadBookingsForDate(selectedDate);
+                // Reset selection
+                selectedSeat = null;
+                document.getElementById('empty-state').classList.remove('hidden');
+                document.getElementById('active-state').classList.add('hidden');
+                document.getElementById('btn-default').classList.remove('hidden');
+                document.getElementById('btn-book').classList.add('hidden');
+                document.getElementById('btn-release').classList.add('hidden');
+            }
+        } catch (error) {
+            showToast('An error occurred', 'error');
+        }
+    }
+
+    // Release seat
+    async function releaseSeat() {
+        if (!selectedDate) return;
+        
+        const formData = new FormData();
+        formData.append('booking_date', selectedDate);
+        
+        try {
+            const response = await fetch('/release', {
+                method: 'POST',
+                body: formData
+            });
+            
+            const data = await response.json();
+            
+            if (data.error) {
+                showToast(data.error, 'error');
+            } else if (data.success) {
+                showToast(data.message, 'success');
+                // Reload bookings for this date
+                await loadBookingsForDate(selectedDate);
+                // Reset selection
+                selectedSeat = null;
+                document.getElementById('empty-state').classList.remove('hidden');
+                document.getElementById('active-state').classList.add('hidden');
+                document.getElementById('btn-default').classList.remove('hidden');
+                document.getElementById('btn-book').classList.add('hidden');
+                document.getElementById('btn-release').classList.add('hidden');
+            }
+        } catch (error) {
+            showToast('An error occurred', 'error');
+        }
+    }
+</script>
